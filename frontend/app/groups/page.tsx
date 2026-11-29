@@ -187,7 +187,7 @@ const GroupsPage = () => {
               </h2>
               <Link
                 href="/groups/my-groups"
-                className="text-blue-600 dark:text-blue-400 text-sm font-medium hover:underline"
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors"
               >
                 See All →
               </Link>
@@ -237,7 +237,7 @@ const GroupsPage = () => {
               <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">
                 Discover Groups
               </h2>
-              <button className="text-blue-600 dark:text-blue-400 text-sm font-medium hover:underline">
+              <button className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">
                 See All →
               </button>
             </div>
