@@ -233,8 +233,8 @@ const HomePage = () => {
                 <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
                   Friends ({friends.length})
                 </h2>
-                <Link href="/connect" className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 font-semibold">
-                  See All <ChevronRight className="w-4 h-4" />
+                <Link href="/connect" className="inline-flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">
+                  See All <ChevronRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
 
