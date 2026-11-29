@@ -203,7 +203,7 @@ function SearchResults() {
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{title}</h2>
           {overview && (data.hasMore || data.items.length >= OVERVIEW_PER_SECTION) && (
-            <Link href={hrefFor(query, type)} className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">See all</Link>
+            <Link href={hrefFor(query, type)} className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See all</Link>
           )}
         </div>
         {data.approximate && (
