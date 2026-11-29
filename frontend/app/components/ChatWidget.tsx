@@ -9,6 +9,8 @@ import { messagesApi, friendsApi } from "@/lib/api";
 import { sendChatMessage, subscribeToMessages, unsubscribeFromMessages, subscribeToTyping, unsubscribeFromTyping, broadcastTyping } from "@/lib/realtime";
 import { startChatUnread, stopChatUnread, registerConversationViewing, useChatUnread } from "@/lib/chatUnread";
 import ChatSoundToggle from "./ChatSoundToggle";
+import PartyPanel from "./PartyPanel";
+import { partyBadgeCount, startParty, stopParty, usePartyState } from "@/lib/partyStore";
 import { useRealtime } from "@/contexts/RealtimeContext";
 import { openChatWithUser, setOpenChatHandler } from "@/lib/chatOpen";
 import type { ChatMessage } from "@/lib/realtime";
@@ -70,6 +72,9 @@ export default function ChatWidget() {
   openChatsRef.current = openChats;
   // Unread counts come from the shared store (also used by the Messages page and the header bell), never from this list
   const { counts: unreadCounts, total: totalUnread } = useChatUnread();
+  // The party (invites waiting + unread party messages) is shown on the Party tab and added to the bottom tab's badge
+  const partyState = usePartyState();
+  const partyBadge = partyBadgeCount(partyState);
   // How many chat windows fit side by side; older ones stay open but are not drawn until brought back to the front
   const [windowCapacity, setWindowCapacity] = useState(2);
 
@@ -111,6 +116,12 @@ export default function ChatWidget() {
   useEffect(() => {
     startChatUnread();
     return () => stopChatUnread();
+  }, []);
+
+  // The signed-in user's party, live (see lib/partyStore.ts)
+  useEffect(() => {
+    startParty();
+    return () => stopParty();
   }, []);
 
   // Keeps the conversation list preview/order current from incoming messages without a full re-fetch
@@ -359,9 +370,14 @@ export default function ChatWidget() {
             </button>
             <button
               onClick={() => setActivePanel('party')}
-              className={`text-sm font-bold pb-0.5 transition-colors ${activePanel === 'party' ? 'text-white border-b-2 border-blue-500' : 'text-gray-400 hover:text-gray-200'}`}
+              className={`relative text-sm font-bold pb-0.5 transition-colors ${activePanel === 'party' ? 'text-white border-b-2 border-blue-500' : 'text-gray-400 hover:text-gray-200'}`}
             >
               Party
+              {partyBadge > 0 && (
+                <span className="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+                  {partyBadge > 9 ? '9+' : partyBadge}
+                </span>
+              )}
             </button>
             <div className="flex-1" />
             <ChatSoundToggle className="hover:bg-[#2a2a2a]" />
@@ -447,10 +463,7 @@ export default function ChatWidget() {
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center p-8 text-center flex-1">
-              <span className="text-3xl mb-3">🎮</span>
-              <p className="text-sm text-gray-400">Party feature coming soon</p>
-            </div>
+            <PartyPanel friends={friends} />
           )}
         </div>
       )}
@@ -582,9 +595,9 @@ export default function ChatWidget() {
           >
             <span>💬</span>
             Chat
-            {totalUnread > 0 && (
+            {totalUnread + partyBadge > 0 && (
               <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-                {totalUnread > 9 ? '9+' : totalUnread}
+                {totalUnread + partyBadge > 9 ? '9+' : totalUnread + partyBadge}
               </span>
             )}
           </button>
