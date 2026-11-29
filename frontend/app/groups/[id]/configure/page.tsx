@@ -23,6 +23,7 @@ import { groupsApi, uploadApi, storage } from "@/lib/api";
 import ConfirmModal from "@/components/modals/ConfirmModal";
 import SuccessModal from "@/components/modals/SuccessModal";
 import { Loader2 } from "lucide-react";
+import { AUDIT_ACTIONS, describeAuditEntry } from "./auditLog";
 
 // Toggle Switch Component
 const ToggleSwitch = ({
@@ -2932,20 +2933,9 @@ const ConfigureGroupPage = () => {
                           className="px-3 py-1.5 text-sm border border-gray-300 dark:border-[#2a2a2a] rounded-lg bg-white dark:bg-[#242424] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         >
                           <option value="All">All</option>
-                          <option value="ban">Ban</option>
-                          <option value="unban">Unban</option>
-                          <option value="kick">Kick</option>
-                          <option value="payout">Payout</option>
-                          <option value="role_create">Role Created</option>
-                          <option value="role_update">Role Updated</option>
-                          <option value="role_delete">Role Deleted</option>
-                          <option value="member_role_change">Member Role Changed</option>
-                          <option value="join_accept">Join Accepted</option>
-                          <option value="join_reject">Join Declined</option>
-                          <option value="shout_update">Shout</option>
-                          <option value="group_update">Group Updated</option>
-                          <option value="wall_post_delete">Wall Post Deleted</option>
-                          <option value="wall_reply_delete">Wall Reply Deleted</option>
+                          {AUDIT_ACTIONS.map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
                         </select>
                       </div>
 
@@ -2980,7 +2970,6 @@ const ConfigureGroupPage = () => {
                           return (
                             <div className="divide-y divide-gray-200 dark:divide-[#2a2a2a]">
                               {filtered.map((log: any) => {
-                                const details = log.details ?? {};
                                 const actor = log.actor_username || "Unknown";
                                 // The API sends the timestamp as created_at (createdAt too, once the backend is updated).
                                 const date = new Date(log.created_at ?? log.createdAt);
@@ -2988,23 +2977,7 @@ const ConfigureGroupPage = () => {
                                 const dateStr = validDate ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
                                 const timeStr = validDate ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
 
-                                let description = "";
-                                const target = details.targetUsername || details.bannedUserId || details.unbannedUserId || details.kickedUserId || details.recipientUserId || null;
-                                if (log.action === "ban") description = `Banned ${target || "a user"}${details.reason ? ` (${details.reason})` : ""}`;
-                                else if (log.action === "unban") description = `Unbanned ${target || "a user"}`;
-                                else if (log.action === "kick") description = `Kicked ${target || "a user"}`;
-                                else if (log.action === "payout") description = `Sent payout of ◈ ${details.amount ?? "?"} to ${target || "a user"}`;
-                                else if (log.action === "role_create") description = `Created role "${details.roleName || details.roleId || "unknown"}"`;
-                                else if (log.action === "role_update") description = details.roleName ? `Updated role "${details.roleName}"` : "Updated a role";
-                                else if (log.action === "role_delete") description = details.roleName ? `Deleted role "${details.roleName}"` : "Deleted a role";
-                                else if (log.action === "member_role_change") description = `Changed ${target || "a member"}'s role to ${details.roleName || "no role"}`;
-                                else if (log.action === "join_accept") description = `Accepted ${target || "a user"}'s join request`;
-                                else if (log.action === "join_reject") description = `Declined ${target || "a user"}'s join request`;
-                                else if (log.action === "shout_update") description = details.cleared ? "Cleared the group shout" : "Updated the group shout";
-                                else if (log.action === "group_update") description = `Updated the group (${Array.isArray(details.fields) && details.fields.length ? details.fields.join(", ") : "settings"})`;
-                                else if (log.action === "wall_post_delete") description = `Deleted a wall post by ${target || "a member"}`;
-                                else if (log.action === "wall_reply_delete") description = `Deleted a wall reply by ${target || "a member"}`;
-                                else description = log.action;
+                                const description = describeAuditEntry(log);
 
                                 return (
                                   <div key={log.id} className="grid grid-cols-[140px_1fr_2fr] px-4 py-3 hover:bg-gray-50 dark:hover:bg-[#111] transition-colors items-center">
@@ -3023,7 +2996,7 @@ const ConfigureGroupPage = () => {
                                     ) : (
                                       <span className="text-sm text-gray-900 dark:text-gray-100 truncate">{actor}</span>
                                     )}
-                                    <span className="text-sm text-gray-600 dark:text-gray-400 truncate">{description}</span>
+                                    <span className="text-sm text-gray-600 dark:text-gray-400 break-words min-w-0">{description}</span>
                                   </div>
                                 );
                               })}
