@@ -935,7 +935,7 @@ export function disposeScene(scene: THREE.Scene) {
 }
 
 export async function buildAvatar(data: CustomAvatarData): Promise<AvatarModel> {
-  const skin = data.skinColor || "#F5C842";
+  const skin = data.skinColor || "#F5D0C5"; // the server always sends one; this is the light default if it ever does not
   const items = (data.items || []).filter(Boolean) as Array<Record<string, any>>;
   const shirt = items.find((i) => i.itemType === "shirt" && i.templateDataUrl)?.templateDataUrl as string | undefined;
   const pants = items.find((i) => i.itemType === "pants" && i.templateDataUrl)?.templateDataUrl as string | undefined;
