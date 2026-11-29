@@ -12,6 +12,7 @@ import VerifiedBadge from "../../components/VerifiedBadge";
 import UserAdBanner from "../../components/UserAdBanner";
 import { storage } from "@/lib/api";
 import { isMobileBrowser, onGameLaunched } from "@/lib/gameLaunch";
+import PartyPlayButton from "@/app/components/PartyPlayButton";
 import OptimizedImage from "../../components/OptimizedImage";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
@@ -585,6 +586,9 @@ const GameDetailPage = () => {
                     Game not available
                   </button>
                 )}
+
+                {/* Play with party: only for a party leader */}
+                {canPlay && <PartyPlayButton game={{ id: game.id, title: game.title, placeId: game.placeId }} />}
 
                 {/* Favorite / Notify / Like / Dislike */}
                 <div className="flex items-center gap-3">
