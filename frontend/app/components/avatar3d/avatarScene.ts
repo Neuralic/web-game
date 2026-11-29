@@ -299,7 +299,7 @@ const HAIR_COVER_RAYS = headRays(
  * raycaster: each triangle gets a cone (as seen from the head centre) that rays outside it skip, and a covered ray stops at
  * its first hit.
  */
-function hairCoverage(geo: THREE.BufferGeometry): boolean[] {
+function hairCoverage(geo: THREE.BufferGeometry, rays: HeadRay[] = HAIR_COVER_RAYS, maxGap = HAIR_COVER_MAX_GAP): boolean[] {
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
   const index = geo.getIndex();
   const count = (index ? index.count : pos.count) / 3;
@@ -336,8 +336,8 @@ function hairCoverage(geo: THREE.BufferGeometry): boolean[] {
     cone[t * 4 + 3] = cos;
   }
 
-  return HAIR_COVER_RAYS.map(({ dir, r }) => {
-    const dx = dir.x, dy = dir.y, dz = dir.z, far = r + HAIR_COVER_MAX_GAP;
+  return rays.map(({ dir, r }) => {
+    const dx = dir.x, dy = dir.y, dz = dir.z, far = r + maxGap;
     for (let t = 0; t < count; t++) {
       if (cone[t * 4 + 3] > -1 && cone[t * 4] * dx + cone[t * 4 + 1] * dy + cone[t * 4 + 2] * dz < cone[t * 4 + 3]) continue;
       const o = t * 9;
@@ -512,6 +512,159 @@ function fitHairMesh(geo: THREE.BufferGeometry, mat: THREE.Material): boolean {
   return false;
 }
 
+// ─── Under-hair cap ──────────────────────────────────────────────────────
+// Hair is a shell of strands with gaps between them, and from some angles (side, top) the gaps show the bare head. Roblox
+// shows no skin there, so under every head-hugging hair goes a thin shell on the head, coloured like the hair's own texture.
+// It exists only where the hair covers the head (holes in that coverage narrower than 2 x CAP_CLOSE degrees are closed, so
+// gaps between strands fill but a deliberate bald patch or a parting wider than that stays), never in the area the face decal
+// uses, and never below the ears. It stands CAP_OFFSET off the skin, under the fitted hair (which stays at least
+// HAIR_FIT_EDGE off it), so a hair that already covers the head looks exactly as before.
+const CAP_OFFSET = 0.007;       // above the skin and the decal (0.004), below the fitted hair (HAIR_FIT_EDGE = 0.01)
+const CAP_STEP = 5;             // degrees between the rays of the coverage grid
+const CAP_CLOSE = 14;           // degrees: gaps in the hair's coverage up to twice this are filled
+const CAP_EDGE_SPREAD = 20;     // degrees: the cap stops no lower than the shortest strand end this close beside it (no comb teeth)
+const CAP_MIN_EL = -30;         // lowest elevation (degrees from the head centre) the cap reaches
+const CAP_MAX_GAP = HAIR_FIT_MAX_GAP; // hair standing further off the head than this is volume (afro, bun): it gets no cap
+const CAP_FACE_AZ = 60;         // no cap in cells centred within this many degrees of the front (a cell is 5 wide; the decal reaches 57)
+const CAP_FACE_NY = 0.87;       // ... up to this surface-normal height (the decal ends 57 degrees up over the top rim)
+const CAP_MIN_SHARE = 0.04;     // share of the grid the hair must cover for a cap to be made (stub meshes: none)
+const CAP_TONE = 0.9;           // a touch darker than the hair's average, so it never outshines a strand
+const CAP_COLS = 360 / CAP_STEP;
+const CAP_ROWS = Math.floor((85 - CAP_MIN_EL) / CAP_STEP) + 1;
+
+// index = column * CAP_ROWS + row (headRays runs over the elevations inside each azimuth)
+const CAP_RAYS = headRays(
+  Array.from({ length: CAP_COLS }, (_, i) => i * CAP_STEP),
+  Array.from({ length: CAP_ROWS }, (_, j) => CAP_MIN_EL + j * CAP_STEP),
+);
+
+let capNeighbours: Int32Array[] | null = null;
+/** For each cell of the coverage grid, the cells within CAP_CLOSE degrees of it (itself included). */
+function getCapNeighbours(): Int32Array[] {
+  if (capNeighbours) return capNeighbours;
+  const cosMax = Math.cos(CAP_CLOSE * DEG);
+  const reachRows = Math.ceil(CAP_CLOSE / CAP_STEP);
+  capNeighbours = CAP_RAYS.map((a, i) => {
+    const row = i % CAP_ROWS, list: number[] = [];
+    for (let col = 0; col < CAP_COLS; col++) {
+      for (let r = Math.max(0, row - reachRows); r <= Math.min(CAP_ROWS - 1, row + reachRows); r++) {
+        const j = col * CAP_ROWS + r;
+        if (a.dir.dot(CAP_RAYS[j].dir) >= cosMax) list.push(j);
+      }
+    }
+    return Int32Array.from(list);
+  });
+  return capNeighbours;
+}
+
+/** Cells covered by the hair, with the small holes between them filled (dilate, then erode). */
+function closeCoverage(covered: boolean[]): boolean[] {
+  const nb = getCapNeighbours();
+  const dilated = covered.map((_, i) => nb[i].some((j) => covered[j]));
+  return dilated.map((_, i) => nb[i].every((j) => dilated[j]));
+}
+
+/** The hair's own colour near the head: texture pixels at the UVs of the triangles standing close to the head, area weighted. */
+function hairColorNearHead(geo: THREE.BufferGeometry, image: HTMLImageElement | null, fallback: THREE.Color): THREE.Color {
+  const uv = geo.getAttribute("uv") as THREE.BufferAttribute | undefined;
+  if (!image || !uv || typeof document === "undefined") return fallback;
+  try {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return fallback;
+    ctx.drawImage(image, 0, 0, size, size);
+    const px = ctx.getImageData(0, 0, size, size).data;
+    const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+    const index = geo.getIndex();
+    const count = (index ? index.count : pos.count) / 3;
+    const n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let r = 0, g = 0, bl = 0, wSum = 0;
+    for (let t = 0; t < count; t++) {
+      const i0 = index ? index.getX(t * 3) : t * 3, i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1, i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+      const mid = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+      const s = headSurfaceAt(mid.x, mid.y, mid.z, n);
+      if (s < -0.05 || s > CAP_MAX_GAP) continue;
+      const area = b.clone().sub(a).cross(c.clone().sub(a)).length() / 2;
+      if (area <= 0) continue;
+      const u = (uv.getX(i0) + uv.getX(i1) + uv.getX(i2)) / 3, v = (uv.getY(i0) + uv.getY(i1) + uv.getY(i2)) / 3;
+      const x = Math.min(size - 1, Math.floor((u - Math.floor(u)) * size));
+      const y = Math.min(size - 1, Math.floor((1 - (v - Math.floor(v))) * size)); // V runs from the bottom
+      const o = (y * size + x) * 4;
+      if (px[o + 3] < 128) continue;
+      r += px[o] * area; g += px[o + 1] * area; bl += px[o + 2] * area; wSum += area;
+    }
+    if (wSum <= 0) return fallback;
+    return new THREE.Color().setRGB((r / wSum / 255) * CAP_TONE, (g / wSum / 255) * CAP_TONE, (bl / wSum / 255) * CAP_TONE, THREE.SRGBColorSpace);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * The cap for a fitted hair (`hair` in head-local space), in head-local space, or null when the hair does not cover enough of
+ * the head to need one. Quads on the head surface, moved CAP_OFFSET out, for the cells the closed coverage says hair.
+ */
+function buildHairCap(hair: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  const covered = hairCoverage(hair, CAP_RAYS, CAP_MAX_GAP);
+  if (covered.filter(Boolean).length < CAP_RAYS.length * CAP_MIN_SHARE) return null;
+  const closed = closeCoverage(covered);
+
+  // Closing fills the gaps between ragged strand ends along the hair's lower edge too, which would paint hair-coloured teeth
+  // down the cheek and temple. So the cap's lower edge in each direction is the highest strand end within CAP_EDGE_SPREAD:
+  // only gaps inside the hair are filled, the edge itself keeps the skin showing where it did.
+  const lowest = new Array<number>(CAP_COLS).fill(CAP_ROWS); // lowest covered row per azimuth column
+  for (let col = 0; col < CAP_COLS; col++) {
+    for (let row = 0; row < CAP_ROWS; row++) if (covered[col * CAP_ROWS + row]) { lowest[col] = row; break; }
+  }
+  const spreadCols = Math.ceil(CAP_EDGE_SPREAD / CAP_STEP);
+  const floorRow = lowest.map((_, col) => {
+    let top = 0;
+    for (let d = -spreadCols; d <= spreadCols; d++) top = Math.max(top, lowest[(col + d + CAP_COLS) % CAP_COLS]);
+    return top;
+  });
+
+  // One quad per kept grid cell, laid on the head surface (a straight strip of the head mesh is far taller than a cell, which
+  // would turn a whole strip on or off and leave teeth). Each quad spans its cell: CAP_STEP degrees each way.
+  const verts: number[] = [];
+  const norms: number[] = [];
+  const n = new THREE.Vector3(), dir = new THREE.Vector3();
+  const corner = (azDeg: number, elDeg: number) => {
+    const a = azDeg * DEG, e = elDeg * DEG;
+    dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+    const r = headRadiusAlong(dir.x, dir.y, dir.z);
+    const x = dir.x * r, y = dir.y * r, z = dir.z * r;
+    headSurfaceAt(x, y, z, n);
+    return [x + n.x * CAP_OFFSET, y + n.y * CAP_OFFSET, z + n.z * CAP_OFFSET, n.x, n.y, n.z];
+  };
+  const push = (c: number[]) => { verts.push(c[0], c[1], c[2]); norms.push(c[3], c[4], c[5]); };
+  for (let col = 0; col < CAP_COLS; col++) {
+    for (let row = 0; row < CAP_ROWS; row++) {
+      if (row < floorRow[col] || !closed[col * CAP_ROWS + row]) continue;
+      const ray = CAP_RAYS[col * CAP_ROWS + row];
+      const px = ray.dir.x * ray.r, py = ray.dir.y * ray.r, pz = ray.dir.z * ray.r;
+      headSurfaceAt(px, py, pz, n);
+      const front = Math.atan2(px, -pz) / DEG; // 0 = straight ahead (front is -Z)
+      if (Math.abs(front) <= CAP_FACE_AZ && n.y <= CAP_FACE_NY) continue; // the face decal's area stays bare skin
+      const az0 = col * CAP_STEP - CAP_STEP / 2, az1 = az0 + CAP_STEP;
+      const elMid = CAP_MIN_EL + row * CAP_STEP;
+      const el0 = elMid - CAP_STEP / 2, el1 = row === CAP_ROWS - 1 ? 90 : elMid + CAP_STEP / 2;
+      const c00 = corner(az0, el0), c10 = corner(az1, el0), c11 = corner(az1, el1), c01 = corner(az0, el1);
+      // azimuth grows toward +X (to the right seen from outside) and elevation upward: counter-clockwise from outside
+      push(c00); push(c10); push(c11);
+      push(c00); push(c11); push(c01);
+    }
+  }
+  if (verts.length === 0) return null;
+
+  const cap = new THREE.BufferGeometry();
+  cap.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+  cap.setAttribute("normal", new THREE.Float32BufferAttribute(norms, 3));
+  return cap;
+}
+
 // ─── Face window ─────────────────────────────────────────────────────────
 // A fringe that hangs over the face hides the classic face decal (the decal is just a layer on the skin). So when the avatar
 // wears a face, hair is not drawn inside a window over the face area: a rounded oval (head-local x/y, front half of the head
@@ -547,8 +700,139 @@ function clearFaceWindow(mat: THREE.MeshLambertMaterial, headCenter: THREE.Vecto
   };
 }
 
+// ─── Body types ──────────────────────────────────────────────────────────
+// A body type is a Roblox body-part bundle (Man, Woman, Boy, Superhero, ...) the backend resolved into 14 R15 part meshes
+// already placed in the bundle's rest pose (backend/src/lib/bodyTypes.ts). They replace the default blocky body; the head stays
+// ours and sits on the torso's neck attachment. Nothing here knows a bundle: any part set with the same 14 names draws.
+//
+// Clothing: the parts' own UVs are Roblox's R15 atlas, not the 585x559 classic template the shirts and pants are drawn on. So
+// every vertex gets template coordinates by projection, the way a classic template wraps a box: a vertex on the sides of a limb
+// goes round the limb's bounding rectangle (right | front | left | back cells, in the template's own order), a vertex on the end
+// caps takes the top / bottom cell, and the vertical position along the whole limb (torso, arm or leg: all its parts together)
+// picks the row. Parts of one limb share that box, so a pattern runs on across the elbow or the waist.
+export interface BodyTypeItem {
+  itemType: "body";
+  neck: [number, number, number];
+  attachments: Record<string, [number, number, number]>;
+  parts: Array<{ name: string; kind: "torso" | "armR" | "armL" | "legR" | "legL"; mesh: PackedMesh }>;
+}
+
+interface LimbBox { cx: number; cz: number; w: number; d: number; yTop: number; yBot: number }
+
+const CAP_BAND = 0.1; // share of a limb's height at either end where a face turned up/down uses the top/bottom cell
+const CAP_NORMAL = 0.8; // how far up/down a face must point for that
+
+/** Where a point round the limb falls on the template's side strip, 0..4: right 0-1, front 1-2, left 2-3, back 3-4. */
+function sidePosition(dx: number, dz: number, w: number, d: number): number {
+  const sx = Math.abs(dx) / (w / 2), sz = Math.abs(dz) / (d / 2);
+  if (sx >= sz) {
+    const z = sx > 1e-9 ? dz / sx : 0; // the point pushed out onto the rectangle's edge
+    return dx >= 0 ? (d / 2 - z) / d : 2 + (z + d / 2) / d;
+  }
+  const x = dx / sz;
+  return dz < 0 ? 1 + (w / 2 - x) / w : 3 + (x + w / 2) / w;
+}
+
+/** The part's geometry with template UVs (one cell per triangle, so a triangle never straddles two cells). */
+function projectTemplateUVs(src: THREE.BufferGeometry, slot: Slot, box: LimbBox): THREE.BufferGeometry {
+  const geo = src.toNonIndexed();
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const nor = geo.getAttribute("normal") as THREE.BufferAttribute;
+  const uv = new Float32Array(pos.count * 2);
+  const cells: Rect[] = [slot.right, slot.front, slot.left, slot.back];
+  const height = Math.max(box.yTop - box.yBot, 1e-6);
+  const put = (i: number, rect: Rect, u: number, t: number) => {
+    uv[i * 2] = (rect[0] + THREE.MathUtils.clamp(u, 0, 1) * rect[2]) / TW;
+    uv[i * 2 + 1] = 1 - (rect[1] + THREE.MathUtils.clamp(t, 0, 1) * rect[3]) / TH;
+  };
+  for (let tri = 0; tri < pos.count; tri += 3) {
+    const gy = (pos.getY(tri) + pos.getY(tri + 1) + pos.getY(tri + 2)) / 3;
+    const ny = (nor.getY(tri) + nor.getY(tri + 1) + nor.getY(tri + 2)) / 3;
+    const nearTop = gy > box.yTop - height * CAP_BAND, nearBottom = gy < box.yBot + height * CAP_BAND;
+    if ((ny > CAP_NORMAL && nearTop) || (ny < -CAP_NORMAL && nearBottom)) {
+      // End cap: planar, with the front edge toward the front cell (so the cap continues the front's picture).
+      const rect = ny > 0 ? slot.top : slot.bottom;
+      for (let k = 0; k < 3; k++) {
+        const dx = pos.getX(tri + k) - box.cx, dz = pos.getZ(tri + k) - box.cz;
+        put(tri + k, rect, 0.5 - dx / box.w, ny > 0 ? 0.5 - dz / box.d : 0.5 + dz / box.d);
+      }
+      continue;
+    }
+    const gx = (pos.getX(tri) + pos.getX(tri + 1) + pos.getX(tri + 2)) / 3 - box.cx;
+    const gz = (pos.getZ(tri) + pos.getZ(tri + 1) + pos.getZ(tri + 2)) / 3 - box.cz;
+    const centroid = sidePosition(gx, gz, box.w, box.d);
+    const cell = Math.min(3, Math.floor(centroid));
+    for (let k = 0; k < 3; k++) {
+      let p = sidePosition(pos.getX(tri + k) - box.cx, pos.getZ(tri + k) - box.cz, box.w, box.d);
+      if (p - centroid > 2) p -= 4; else if (centroid - p > 2) p += 4; // a triangle across the strip's seam stays in one cell
+      put(tri + k, cells[cell], p - cell, (box.yTop - pos.getY(tri + k)) / height);
+    }
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+interface BuiltBody {
+  meshes: THREE.Mesh[];
+  /** Accessory attachment points in body space (see BodyTypeItem.attachments), feet on y = 0. */
+  attach: Record<string, [number, number, number]>;
+  /** Where the head's centre goes: half a stud above the torso's neck attachment, as in the default body. */
+  headCenter: THREE.Vector3;
+}
+
+const BODY_PART_NAMES = new Set<string>(PARTS.filter((p) => p.kind !== "head").map((p) => p.name));
+
+/** The drawable parts of a body type, or null when the item is incomplete (the default body is then drawn instead). */
+function buildBodyParts(item: BodyTypeItem, matFor: (kind: "torso" | "arm" | "leg") => THREE.Material): BuiltBody | null {
+  const parts = (item.parts ?? []).filter((p) => p?.mesh && BODY_PART_NAMES.has(p.name));
+  if (parts.length < BODY_PART_NAMES.size || !Array.isArray(item.neck)) return null;
+
+  const geos = parts.map((p) => {
+    const m = unpackMesh(p.mesh);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(m.normals, 3));
+    geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    geo.computeBoundingBox();
+    return geo;
+  });
+
+  const all = new THREE.Box3();
+  const limb = new Map<string, THREE.Box3>();
+  parts.forEach((p, i) => {
+    all.union(geos[i].boundingBox!);
+    limb.set(p.kind, (limb.get(p.kind) ?? new THREE.Box3()).union(geos[i].boundingBox!));
+  });
+  const boxOf = (kind: string): LimbBox => {
+    const b = limb.get(kind)!;
+    return { cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, w: b.max.x - b.min.x, d: b.max.z - b.min.z, yTop: b.max.y, yBot: b.min.y };
+  };
+  const dy = -all.min.y; // stand the feet on y = 0, like the default body
+
+  const meshes = parts.map((p, i) => {
+    const geo = projectTemplateUVs(geos[i], TEMPLATE[p.kind], boxOf(p.kind));
+    geos[i].dispose();
+    geo.translate(0, dy, 0);
+    geo.computeBoundingBox();
+    const c = geo.boundingBox!.getCenter(new THREE.Vector3());
+    geo.translate(-c.x, -c.y, -c.z); // a part sits at its own centre, as the default boxes do
+    const mesh = new THREE.Mesh(geo, matFor(p.kind === "torso" ? "torso" : p.kind.startsWith("arm") ? "arm" : "leg"));
+    mesh.position.copy(c);
+    mesh.name = p.name;
+    return mesh;
+  });
+
+  const attach: Record<string, [number, number, number]> = {};
+  for (const [name, a] of Object.entries(item.attachments ?? {})) {
+    if (Array.isArray(a) && a.length === 3) attach[name] = [a[0], a[1] + dy, a[2]];
+  }
+  return { meshes, attach, headCenter: new THREE.Vector3(item.neck[0], item.neck[1] + dy + 0.5, item.neck[2]) };
+}
+
 // ─── Accessories ─────────────────────────────────────────────────────────
-async function buildAccessory(item: AccessoryItem, parts: Map<PartName, THREE.Mesh>, hasFace: boolean): Promise<THREE.Object3D> {
+async function buildAccessory(
+  item: AccessoryItem, parts: Map<PartName, THREE.Mesh>, hasFace: boolean, bodyAttach?: Record<string, [number, number, number]>,
+): Promise<THREE.Object3D> {
   const m = item.mesh ? unpackMesh(item.mesh) : { positions: item.positions ?? [], normals: item.normals ?? [], uvs: item.uvs ?? [], indices: item.indices ?? [] };
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
@@ -557,8 +841,10 @@ async function buildAccessory(item: AccessoryItem, parts: Map<PartName, THREE.Me
   if (m.indices.length > 0) geo.setIndex(new THREE.Uint32BufferAttribute(m.indices, 1));
 
   let mat: THREE.Material;
+  let textureImage: HTMLImageElement | null = null;
   if (item.textureDataUrl) {
-    const tex = new THREE.Texture(await loadImage(item.textureDataUrl));
+    textureImage = await loadImage(item.textureDataUrl);
+    const tex = new THREE.Texture(textureImage);
     tex.colorSpace = THREE.SRGBColorSpace;
     // Roblox mesh UVs have V measured from the bottom (OBJ convention); three's default flipY=true matches that.
     tex.anisotropy = 4;
@@ -576,9 +862,12 @@ async function buildAccessory(item: AccessoryItem, parts: Map<PartName, THREE.Me
   // Handle world = AttachmentWorld * inverse(AttachmentCFrameInHandle)
   const [partName, local] = ATTACHMENTS[item.attachmentName || ""] ?? ATTACHMENTS.HairAttachment;
   const part = parts.get(partName)!;
-  const attachWorld = new THREE.Matrix4().makeTranslation(
-    part.position.x + local[0], part.position.y + local[1], part.position.z + local[2],
-  );
+  // A body type brings its own attachment points (the neck, front, back, shoulders and waist of ITS body); otherwise the
+  // default body's fixed offsets from the part are used. The head's points always come from our own head.
+  const given = partName === "Head" ? undefined : bodyAttach?.[item.attachmentName || ""];
+  const attachWorld = given
+    ? new THREE.Matrix4().makeTranslation(given[0], given[1], given[2])
+    : new THREE.Matrix4().makeTranslation(part.position.x + local[0], part.position.y + local[1], part.position.z + local[2]);
   const cf = item.accessoryCFrame ?? [0, 0, 0];
   const cfMat = new THREE.Matrix4().makeTranslation(cf[0], cf[1], cf[2]);
   if (cf.length >= 12) {
@@ -598,6 +887,14 @@ async function buildAccessory(item: AccessoryItem, parts: Map<PartName, THREE.Me
     const center = part.position;
     placed.translate(-center.x, -center.y, -center.z); // head-local, so the head centre is the origin
     fitHairMesh(placed, mat); // leaves the mesh as placed when it is not a head-hugging shell
+    const capGeo = buildHairCap(placed); // under-hair cap: no bare head showing through the gaps between strands
+    if (capGeo) {
+      const fallback = (mat as THREE.MeshLambertMaterial).color.clone().multiplyScalar(CAP_TONE);
+      const cap = new THREE.Mesh(capGeo, new THREE.MeshLambertMaterial({ color: hairColorNearHead(placed, textureImage, fallback) }));
+      cap.name = "HairCap";
+      capGeo.translate(center.x, center.y, center.z);
+      handle.add(cap);
+    }
     placed.translate(center.x, center.y, center.z);
     mesh.geometry.dispose();
     mesh.geometry = placed;
@@ -654,15 +951,26 @@ export async function buildAvatar(data: CustomAvatarData): Promise<AvatarModel> 
 
   const body = new THREE.Group();
   const parts = new Map<PartName, THREE.Mesh>();
+  // A body type (itemType "body") replaces the blocky body parts; an item that is incomplete leaves the default body.
+  const bodyItem = items.find((i) => i.itemType === "body") as unknown as BodyTypeItem | undefined;
+  const bodyType = bodyItem ? buildBodyParts(bodyItem, (k) => mats[k]) : null;
   for (const p of PARTS) {
+    if (bodyType && p.kind !== "head") continue;
     const geo = p.kind === "head" ? classicHeadGeometry() : new THREE.BoxGeometry(p.w, p.h, p.d);
     if (p.kind !== "head") setFaceUVs(geo, TEMPLATE[p.kind], p.seg);
     const mat = p.kind === "head" ? headMat : p.kind === "torso" ? mats.torso : p.kind.startsWith("arm") ? mats.arm : mats.leg;
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(p.x, p.yTop - p.h / 2, 0);
+    if (bodyType && p.kind === "head") mesh.position.copy(bodyType.headCenter);
+    else mesh.position.set(p.x, p.yTop - p.h / 2, 0);
     mesh.name = p.name;
     body.add(mesh);
     parts.set(p.name, mesh);
+  }
+  if (bodyType) {
+    for (const mesh of bodyType.meshes) {
+      body.add(mesh);
+      parts.set(mesh.name as PartName, mesh);
+    }
   }
 
   const hasFace = items.some((i) => i.itemType === "face_decal" && i.decalDataUrl);
@@ -690,7 +998,7 @@ export async function buildAvatar(data: CustomAvatarData): Promise<AvatarModel> 
       plane.rotation.y = Math.PI; // the wrapped patch faces +Z by default; head front is -Z
       parts.get("Head")!.add(plane);
     } else if (item.itemType === "accessory" && (item.positions || item.mesh)) {
-      const handle = await buildAccessory(item as unknown as AccessoryItem, parts, hasFace);
+      const handle = await buildAccessory(item as unknown as AccessoryItem, parts, hasFace, bodyType?.attach);
       body.add(handle);
       if ((ATTACHMENTS[(item.attachmentName as string) || ""] ?? ATTACHMENTS.HairAttachment)[0] === "Head") headGear.push(handle);
     }
