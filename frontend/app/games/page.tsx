@@ -114,7 +114,7 @@ const GamesPage = () => {
           <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <span>{icon}</span>{title}
           </h2>
-          <Link href={seeAllHref} className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium">See All</Link>
+          <Link href={seeAllHref} className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See All</Link>
         </div>
         <div className="relative flex items-center">
           <div ref={scrollRef} className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide flex-1">
