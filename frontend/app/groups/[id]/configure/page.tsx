@@ -227,6 +227,8 @@ const ConfigureGroupPage = () => {
   const [auditLogsOffset, setAuditLogsOffset] = useState(0);
   const [auditLogsTotal, setAuditLogsTotal] = useState(0);
   const [auditLogsError, setAuditLogsError] = useState(false);
+  const [auditLogsMessage, setAuditLogsMessage] = useState<string | null>(null); // what the server said when it failed
+  const [auditLogsNotSetUp, setAuditLogsNotSetUp] = useState(false); // the database has no audit table yet
   const [auditSearch, setAuditSearch] = useState("");
   const [auditFilter, setAuditFilter] = useState("All");
 
@@ -447,11 +449,17 @@ const ConfigureGroupPage = () => {
     if (!groupUuid) return;
     setLoadingAuditLogs(true);
     setAuditLogsError(false);
+    setAuditLogsMessage(null);
     try {
       const response = await groupsApi.getGroupAuditLogs(groupUuid, offset);
-      if (!response.success) setAuditLogsError(true);
+      if (!response.success) {
+        setAuditLogsError(true);
+        setAuditLogsMessage((response as any).message || (response as any).error || null);
+      }
       if (response.success && response.data) {
-        const logs = (response.data.logs as any[]) || [];
+        setAuditLogsNotSetUp(!!(response.data as any).notSetUp);
+        // only real entries: anything that is not an object is skipped here rather than breaking the table
+        const logs = Array.isArray(response.data.logs) ? (response.data.logs as any[]).filter((l) => l && typeof l === "object") : [];
         if (offset === 0) {
           setAuditLogs(logs);
         } else {
@@ -2962,14 +2970,32 @@ const ConfigureGroupPage = () => {
                           if (filtered.length === 0) {
                             return (
                               <div className="text-center py-10 text-sm text-gray-500 dark:text-gray-400">
-                                {auditLogsError ? "Could not load the audit log. Reload the page to try again." : auditLogs.length === 0 ? "No audit log entries yet." : "No entries match your search."}
+                                {auditLogsNotSetUp
+                                  ? "The audit log has not been set up in the database yet. Run the audit log migration (20261129000000_create_group_audit_logs.sql)."
+                                  : auditLogsError
+                                    ? auditLogsMessage && /owner/i.test(auditLogsMessage)
+                                      ? "Only the group owner can view the audit log."
+                                      : "Could not load the audit log."
+                                    : auditLogs.length === 0
+                                      ? "No audit log entries yet."
+                                      : "No entries match your search."}
+                                {auditLogsError && !auditLogsNotSetUp && (
+                                  <div className="mt-3">
+                                    <button
+                                      onClick={() => fetchAuditLogs(0)}
+                                      className="px-3 py-1.5 text-sm font-medium bg-gray-100 dark:bg-[#242424] hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg transition-colors"
+                                    >
+                                      Try again
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             );
                           }
 
                           return (
                             <div className="divide-y divide-gray-200 dark:divide-[#2a2a2a]">
-                              {filtered.map((log: any) => {
+                              {filtered.map((log: any, index: number) => {
                                 const actor = log.actor_username || "Unknown";
                                 // The API sends the timestamp as created_at (createdAt too, once the backend is updated).
                                 const date = new Date(log.created_at ?? log.createdAt);
@@ -2980,7 +3006,7 @@ const ConfigureGroupPage = () => {
                                 const description = describeAuditEntry(log);
 
                                 return (
-                                  <div key={log.id} className="grid grid-cols-[140px_1fr_2fr] px-4 py-3 hover:bg-gray-50 dark:hover:bg-[#111] transition-colors items-center">
+                                  <div key={log.id || index} className="grid grid-cols-[140px_1fr_2fr] px-4 py-3 hover:bg-gray-50 dark:hover:bg-[#111] transition-colors items-center">
                                     <div>
                                       <p className="text-xs text-gray-700 dark:text-gray-300">{dateStr}</p>
                                       <p className="text-xs text-gray-400 dark:text-gray-500">{timeStr}</p>
