@@ -52,6 +52,7 @@ const SKIN_TONES: { id: string; label: string; hex: string }[] = [
   { id: "1003", label: "Light", hex: "#F5D0C5" },
   { id: "36", label: "Light yellowish orange", hex: "#F3CF9B" },
   { id: "1004", label: "Medium", hex: "#D5A66D" },
+  { id: "18", label: "Nougat", hex: "#CC8E69" },
   { id: "1005", label: "Dark", hex: "#A9744F" },
   { id: "1006", label: "Darker", hex: "#7C4B2A" },
   { id: "1007", label: "Darkest", hex: "#4A2C17" },
@@ -456,7 +457,7 @@ const AvatarPage = () => {
                 <span className="text-sm font-medium text-gray-900 dark:text-gray-100 block mb-3">Skin Tone</span>
                 <div className="flex gap-2.5">
                   {SKIN_TONES.map((tone) => {
-                    const isSelected = (avatarState?.skin_color || "1") === tone.id;
+                    const isSelected = (avatarState?.skin_color || "1003") === tone.id; // no colour set = the light default
                     return (
                       <button
                         key={tone.id}
