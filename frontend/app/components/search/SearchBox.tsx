@@ -377,7 +377,7 @@ export default function SearchBox({ value, onChange, variant = "inline", onClose
             <div role="presentation" className="flex items-center justify-between px-3 pt-3 pb-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{group.title}</span>
               {group.seeAllHref ? (
-                <Link href={group.seeAllHref} onClick={() => { if (query) addRecentSearch(query); closePanel(); }} className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                <Link href={group.seeAllHref} onClick={() => { if (query) addRecentSearch(query); closePanel(); }} className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">
                   See all
                 </Link>
               ) : (
