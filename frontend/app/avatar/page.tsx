@@ -81,7 +81,14 @@ const TAB_TO_CATEGORY: Record<string, { category?: string; subcategory?: string;
   "Classic Heads": { category: "Body", subcategory: "Classic Heads" },
   "Classic Faces": { category: "Body", subcategory: "Classic Faces" },
   "Full Bodies": { category: "Body", subcategory: "Full Bodies" },
+  // Body types (Roblox body-part bundles) are picked from the whole catalog, not from what the user owns: wearing one adds it to
+  // the inventory by itself, like any equip. See BODY_TYPE_SUBCATEGORY below.
+  "Body Types": { category: "Body", subcategory: "Body Types" },
 };
+
+const BODY_TYPE_TAB = "Body Types";
+const BODY_TYPE_CATEGORY = "Body";
+const BODY_TYPE_SUBCATEGORY = "Body Types";
 
 const ITEMS_PER_PAGE = 24;
 
@@ -106,6 +113,10 @@ const AvatarPage = () => {
   // Bumped after the server confirms an equip/unequip/skin change so the 3D viewer refetches.
   const [viewerRefreshKey, setViewerRefreshKey] = useState(0);
   const [bodyType, setBodyType] = useState(0);
+  // The catalog's body types (Body / Body Types), loaded the first time that tab is opened.
+  const [bodyTypeItems, setBodyTypeItems] = useState<OwnedItem[]>([]);
+  const [bodyTypesLoaded, setBodyTypesLoaded] = useState(false);
+  const [bodyTypesError, setBodyTypesError] = useState(false);
   // Face section toggle: 3D "Face Accessories" (default, equippable) vs classic
   // 2D "Classic Faces" (mostly unavailable, shown here despite that).
   const [showClassicFaces, setShowClassicFaces] = useState(false);
@@ -119,7 +130,7 @@ const AvatarPage = () => {
     Characters: ["Full Bodies"],
     Clothing: ["Shirts", "Pants"],
     Accessories: ["Hats", "Ears", "Headphones", "Back", "Front", "Shoulder", "Waist", "Neck"],
-    "Head & Body": ["Hair", "Classic Heads", "Classic Faces"],
+    "Head & Body": ["Hair", "Classic Heads", "Classic Faces", BODY_TYPE_TAB],
   };
 
   const fetchAvatarState = useCallback(async () => {
@@ -203,6 +214,25 @@ const AvatarPage = () => {
   useEffect(() => {
     fetchOwnedItems();
   }, [fetchOwnedItems]);
+
+  const fetchBodyTypes = useCallback(async () => {
+    setBodyTypesLoaded(false);
+    setBodyTypesError(false);
+    try {
+      const response = await catalogApi.getItems({ category: BODY_TYPE_CATEGORY, subcategory: BODY_TYPE_SUBCATEGORY, limit: 100, sort: "name" });
+      if (!response.success || !response.data) throw new Error("Body types request failed");
+      setBodyTypeItems(response.data.items);
+    } catch (err) {
+      console.error("Failed to fetch body types:", err);
+      setBodyTypesError(true);
+    } finally {
+      setBodyTypesLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeSubTab === BODY_TYPE_TAB && !bodyTypesLoaded && !bodyTypesError) fetchBodyTypes();
+  }, [activeSubTab, bodyTypesLoaded, bodyTypesError, fetchBodyTypes]);
 
   // Back to the first page whenever the visible list changes
   useEffect(() => {
@@ -310,8 +340,11 @@ const AvatarPage = () => {
 
   // Owned items for the active sub-tab, paginated on the client. Owned items always show (no availability filter).
   const tabFilter = TAB_TO_CATEGORY[activeSubTab];
-  const categoryItems = ownedItems.filter((item) => {
+  const showingBodyTypes = activeSubTab === BODY_TYPE_TAB;
+  const equippedBodyType = bodyTypeItems.find((item) => equippedItems.has(item.id));
+  const categoryItems = (showingBodyTypes ? bodyTypeItems : ownedItems).filter((item) => {
     if (!tabFilter) return false;
+    if (showingBodyTypes) return true;
     // Classic Faces: the toggle switches between 3D face accessories and the classic 2D faces
     if (activeSubTab === "Classic Faces") {
       return item.subcategory === (showClassicFaces ? "Classic Faces" : "Face Accessories");
@@ -327,6 +360,11 @@ const AvatarPage = () => {
   const tabItems = itemSearchTerm
     ? categoryItems.filter((item) => item.name.toLowerCase().includes(itemSearchTerm))
     : categoryItems;
+  // The grid shows what the active tab needs: the user's inventory, or (Body Types) the catalog's body types.
+  const gridLoaded = showingBodyTypes ? bodyTypesLoaded : ownedItemsLoaded;
+  const gridError = showingBodyTypes ? bodyTypesError : inventoryError;
+  const retryGrid = showingBodyTypes ? fetchBodyTypes : fetchOwnedItems;
+  const inventoryIsEmpty = !showingBodyTypes && ownedItems.length === 0;
   const totalPages = Math.max(1, Math.ceil(tabItems.length / ITEMS_PER_PAGE));
   const pageItems = tabItems.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
@@ -518,21 +556,21 @@ const AvatarPage = () => {
                 />
               )}
 
-              {!ownedItemsLoaded ? (
+              {!gridLoaded ? (
                 <div className="flex items-center justify-center py-20">
                   <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
                 </div>
-              ) : inventoryError ? (
+              ) : gridError ? (
                 <div className="flex flex-col items-center justify-center py-20 gap-3">
-                  <p className="text-gray-500 dark:text-gray-400 text-sm">Couldn&apos;t load your inventory.</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-sm">{showingBodyTypes ? "Couldn't load the body types." : "Couldn't load your inventory."}</p>
                   <button
-                    onClick={fetchOwnedItems}
+                    onClick={retryGrid}
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded transition-colors"
                   >
                     Retry
                   </button>
                 </div>
-              ) : ownedItems.length === 0 ? (
+              ) : inventoryIsEmpty ? (
                 <div className="flex flex-col items-center justify-center py-20 gap-3">
                   <p className="text-gray-500 dark:text-gray-400 text-sm">You don&apos;t own any catalog items yet.</p>
                   <Link
@@ -548,12 +586,38 @@ const AvatarPage = () => {
                 </div>
               ) : tabItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20">
-                  <p className="text-gray-500 dark:text-gray-400 text-sm">No owned items in this category.</p>
-                  <Link href="/catalog" className="mt-3 text-blue-600 dark:text-blue-400 text-sm hover:underline">Browse Catalog</Link>
+                  <p className="text-gray-500 dark:text-gray-400 text-sm">{showingBodyTypes ? "No body types are available yet." : "No owned items in this category."}</p>
+                  {!showingBodyTypes && <Link href="/catalog" className="mt-3 text-blue-600 dark:text-blue-400 text-sm hover:underline">Browse Catalog</Link>}
                 </div>
               ) : (
                 <>
+                  {showingBodyTypes && (
+                    <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+                      Pick a body type. Your clothes, hair and accessories stay on. Choose Default to go back to the standard body.
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 mt-6">
+                    {showingBodyTypes && currentPage === 1 && !itemSearchTerm && (
+                      <div
+                        onClick={() => equippedBodyType && toggleEquip(equippedBodyType)}
+                        className={`rounded-lg overflow-hidden hover:shadow-lg transition-shadow relative ${equippedBodyType ? "cursor-pointer" : ""}`}
+                      >
+                        {!equippedBodyType && (
+                          <div className="absolute top-2 right-2 w-6 h-6 bg-white dark:bg-[#242424] rounded flex items-center justify-center z-10 border border-gray-300 dark:border-[#2a2a2a]">
+                            <svg className="w-4 h-4 text-gray-900 dark:text-gray-100" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                            </svg>
+                          </div>
+                        )}
+                        <div className={`aspect-square rounded-lg overflow-hidden border-2 transition-colors flex items-center justify-center ${!equippedBodyType ? "border-blue-500" : "border-gray-200 dark:border-[#2a2a2a]"} bg-gray-100 dark:bg-[#1a1a1a]`}>
+                          <span className="text-sm font-semibold text-gray-500 dark:text-gray-400">Default</span>
+                        </div>
+                        <div className="pt-2">
+                          <p className="text-xs font-medium text-gray-900 dark:text-gray-100 truncate">Default body</p>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400">{BODY_TYPE_SUBCATEGORY}</p>
+                        </div>
+                      </div>
+                    )}
                     {pageItems.map((item) => (
                       <div
                         key={item.id}
