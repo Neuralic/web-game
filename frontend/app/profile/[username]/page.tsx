@@ -1200,7 +1200,7 @@ const ProfilePage = () => {
                 <div className="py-6 border-b border-gray-200 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">Friends ({friends.length})</h2>
-                    <Link href={isOwnProfile ? "/friends" : `/friends?userId=${profileUser?.id}`} className="flex items-center gap-1 text-sm text-gray-900 dark:text-gray-100 hover:underline">See All<ChevronRight className="w-4 h-4" /></Link>
+                    <Link href={isOwnProfile ? "/friends" : `/friends?userId=${profileUser?.id}`} className="inline-flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See All<ChevronRight className="w-3.5 h-3.5" /></Link>
                   </div>
                   <div className="flex gap-4 flex-wrap">
                     {friends.map((connection) => (
@@ -1313,7 +1313,7 @@ const ProfilePage = () => {
                       My Favorite Games
                     </h2>
                     {isOwnProfile && (
-                      <Link href="/favorites" className="flex items-center gap-1 text-sm text-gray-900 dark:text-gray-100 hover:underline">See All<ChevronRight className="w-4 h-4" /></Link>
+                      <Link href="/favorites" className="inline-flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See All<ChevronRight className="w-3.5 h-3.5" /></Link>
                     )}
                   </div>
                   {loadingFavorites ? (
@@ -1334,7 +1334,7 @@ const ProfilePage = () => {
                 <div className="py-6 border-b border-gray-200 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">AdventureBlox Badges</h2>
-                    <button className="flex items-center gap-1 text-sm text-gray-900 dark:text-gray-100 hover:underline">See All<ChevronRight className="w-4 h-4" /></button>
+                    <button className="inline-flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See All<ChevronRight className="w-3.5 h-3.5" /></button>
                   </div>
                   {adventureBadges.length > 0 ? (
                     <div className="flex gap-4 flex-wrap">
@@ -1360,7 +1360,7 @@ const ProfilePage = () => {
                 <div className="py-6 border-b border-gray-200 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">Badges</h2>
-                    <button className="flex items-center gap-1 text-sm text-gray-900 dark:text-gray-100 hover:underline">See All<ChevronRight className="w-4 h-4" /></button>
+                    <button className="inline-flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors">See All<ChevronRight className="w-3.5 h-3.5" /></button>
                   </div>
                   <p className="text-sm text-gray-500 dark:text-gray-400 py-4">No player badges yet.</p>
                 </div>
