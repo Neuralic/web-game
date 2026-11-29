@@ -151,11 +151,6 @@ const ConfigureGroupPage = () => {
   const [roleName, setRoleName] = useState("");
   const [roleDescription, setRoleDescription] = useState("");
   const [roleRank, setRoleRank] = useState<number | "">("");
-  const [permissionSectionsCollapsed, setPermissionSectionsCollapsed] = useState({
-    posts: false,
-    members: false,
-    moderation: false,
-  });
   const [showDeleteRoleModal, setShowDeleteRoleModal] = useState(false);
   const [deletingRole, setDeletingRole] = useState(false);
   const [rolePermissions, setRolePermissions] = useState({
@@ -230,6 +225,7 @@ const ConfigureGroupPage = () => {
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
   const [auditLogsOffset, setAuditLogsOffset] = useState(0);
   const [auditLogsTotal, setAuditLogsTotal] = useState(0);
+  const [auditLogsError, setAuditLogsError] = useState(false);
   const [auditSearch, setAuditSearch] = useState("");
   const [auditFilter, setAuditFilter] = useState("All");
 
@@ -449,8 +445,10 @@ const ConfigureGroupPage = () => {
   const fetchAuditLogs = async (offset: number) => {
     if (!groupUuid) return;
     setLoadingAuditLogs(true);
+    setAuditLogsError(false);
     try {
       const response = await groupsApi.getGroupAuditLogs(groupUuid, offset);
+      if (!response.success) setAuditLogsError(true);
       if (response.success && response.data) {
         const logs = (response.data.logs as any[]) || [];
         if (offset === 0) {
@@ -463,6 +461,7 @@ const ConfigureGroupPage = () => {
       }
     } catch (error) {
       console.error("Failed to fetch audit logs:", error);
+      setAuditLogsError(true);
     } finally {
       setLoadingAuditLogs(false);
     }
@@ -2299,144 +2298,120 @@ const ConfigureGroupPage = () => {
 
                         {/* Posts Section */}
                         <div className="border border-gray-300 dark:border-[#2a2a2a] rounded-lg overflow-hidden">
-                          <button
-                            onClick={() => setPermissionSectionsCollapsed(prev => ({ ...prev, posts: !prev.posts }))}
-                            className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          >
+                          <div className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3">
                             <h3 className="font-bold text-gray-900 dark:text-gray-100">Posts</h3>
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {permissionSectionsCollapsed.posts ? "Expand" : "Collapse"}
-                            </span>
-                          </button>
-                          {!permissionSectionsCollapsed.posts && (
-                            <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Post on group wall</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.postWall}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, postWall: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Delete group wall posts</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.deleteWallPosts}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, deleteWallPosts: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Post group shout</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.postShout}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, postShout: val })}
-                                />
-                              </div>
+                          </div>
+                          <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Post on group wall</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.postWall}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, postWall: val })}
+                              />
                             </div>
-                          )}
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Delete group wall posts</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.deleteWallPosts}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, deleteWallPosts: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Post group shout</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.postShout}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, postShout: val })}
+                              />
+                            </div>
+                          </div>
                         </div>
 
                         {/* Members Section */}
                         <div className="border border-gray-300 dark:border-[#2a2a2a] rounded-lg overflow-hidden">
-                          <button
-                            onClick={() => setPermissionSectionsCollapsed(prev => ({ ...prev, members: !prev.members }))}
-                            className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          >
+                          <div className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3">
                             <h3 className="font-bold text-gray-900 dark:text-gray-100">Members</h3>
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {permissionSectionsCollapsed.members ? "Expand" : "Collapse"}
-                            </span>
-                          </button>
-                          {!permissionSectionsCollapsed.members && (
-                            <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage members</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageMembers}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageMembers: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Delete members</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.deleteMembers}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, deleteMembers: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Ban members</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.banMembers}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, banMembers: val })}
-                                />
-                              </div>
+                          </div>
+                          <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage members</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageMembers}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageMembers: val })}
+                              />
                             </div>
-                          )}
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Delete members</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.deleteMembers}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, deleteMembers: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Ban members</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.banMembers}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, banMembers: val })}
+                              />
+                            </div>
+                          </div>
                         </div>
 
                         {/* Administration Section */}
                         <div className="border border-gray-300 dark:border-[#2a2a2a] rounded-lg overflow-hidden">
-                          <button
-                            onClick={() => setPermissionSectionsCollapsed(prev => ({ ...prev, moderation: !prev.moderation }))}
-                            className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          >
+                          <div className="w-full bg-gray-50 dark:bg-[#242424]/50 px-5 py-3">
                             <h3 className="font-bold text-gray-900 dark:text-gray-100">Administration</h3>
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {permissionSectionsCollapsed.moderation ? "Expand" : "Collapse"}
-                            </span>
-                          </button>
-                          {!permissionSectionsCollapsed.moderation && (
-                            <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Spend group funds</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.spendGroupFunds}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, spendGroupFunds: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Advertise group</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.advertiseGroup}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, advertiseGroup: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage ads</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageAds}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageAds: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage alliances</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageAlliances}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageAlliances: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage roles</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageRoles}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageRoles: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage store</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageStore}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageStore: val })}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm text-gray-700 dark:text-gray-100">Manage games</span>
-                                <ToggleSwitch
-                                  enabled={rolePermissions.manageGames}
-                                  onChange={(val) => setRolePermissions({ ...rolePermissions, manageGames: val })}
-                                />
-                              </div>
+                          </div>
+                          <div className="p-5 space-y-4 bg-gray-50 dark:bg-[#1a1a1a]">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Spend group funds</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.spendGroupFunds}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, spendGroupFunds: val })}
+                              />
                             </div>
-                          )}
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Advertise group</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.advertiseGroup}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, advertiseGroup: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage ads</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageAds}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageAds: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage alliances</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageAlliances}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageAlliances: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage roles</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageRoles}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageRoles: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage store</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageStore}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageStore: val })}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-700 dark:text-gray-100">Manage games</span>
+                              <ToggleSwitch
+                                enabled={rolePermissions.manageGames}
+                                onChange={(val) => setRolePermissions({ ...rolePermissions, manageGames: val })}
+                              />
+                            </div>
+                          </div>
                         </div>
 
                         {selectedRole ? (
@@ -2964,6 +2939,13 @@ const ConfigureGroupPage = () => {
                           <option value="role_create">Role Created</option>
                           <option value="role_update">Role Updated</option>
                           <option value="role_delete">Role Deleted</option>
+                          <option value="member_role_change">Member Role Changed</option>
+                          <option value="join_accept">Join Accepted</option>
+                          <option value="join_reject">Join Declined</option>
+                          <option value="shout_update">Shout</option>
+                          <option value="group_update">Group Updated</option>
+                          <option value="wall_post_delete">Wall Post Deleted</option>
+                          <option value="wall_reply_delete">Wall Reply Deleted</option>
                         </select>
                       </div>
 
@@ -2990,7 +2972,7 @@ const ConfigureGroupPage = () => {
                           if (filtered.length === 0) {
                             return (
                               <div className="text-center py-10 text-sm text-gray-500 dark:text-gray-400">
-                                {auditLogs.length === 0 ? "No audit log entries yet." : "No entries match your search."}
+                                {auditLogsError ? "Could not load the audit log. Reload the page to try again." : auditLogs.length === 0 ? "No audit log entries yet." : "No entries match your search."}
                               </div>
                             );
                           }
@@ -3000,19 +2982,28 @@ const ConfigureGroupPage = () => {
                               {filtered.map((log: any) => {
                                 const details = log.details ?? {};
                                 const actor = log.actor_username || "Unknown";
-                                const date = new Date(log.createdAt);
-                                const dateStr = date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-                                const timeStr = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+                                // The API sends the timestamp as created_at (createdAt too, once the backend is updated).
+                                const date = new Date(log.created_at ?? log.createdAt);
+                                const validDate = !Number.isNaN(date.getTime());
+                                const dateStr = validDate ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+                                const timeStr = validDate ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
 
                                 let description = "";
-                                const target = details.bannedUserId || details.unbannedUserId || details.kickedUserId || details.recipientUserId || null;
+                                const target = details.targetUsername || details.bannedUserId || details.unbannedUserId || details.kickedUserId || details.recipientUserId || null;
                                 if (log.action === "ban") description = `Banned ${target || "a user"}${details.reason ? ` (${details.reason})` : ""}`;
                                 else if (log.action === "unban") description = `Unbanned ${target || "a user"}`;
                                 else if (log.action === "kick") description = `Kicked ${target || "a user"}`;
                                 else if (log.action === "payout") description = `Sent payout of ◈ ${details.amount ?? "?"} to ${target || "a user"}`;
                                 else if (log.action === "role_create") description = `Created role "${details.roleName || details.roleId || "unknown"}"`;
-                                else if (log.action === "role_update") description = `Updated role "${details.roleId || "unknown"}"`;
-                                else if (log.action === "role_delete") description = `Deleted role "${details.roleId || "unknown"}"`;
+                                else if (log.action === "role_update") description = details.roleName ? `Updated role "${details.roleName}"` : "Updated a role";
+                                else if (log.action === "role_delete") description = details.roleName ? `Deleted role "${details.roleName}"` : "Deleted a role";
+                                else if (log.action === "member_role_change") description = `Changed ${target || "a member"}'s role to ${details.roleName || "no role"}`;
+                                else if (log.action === "join_accept") description = `Accepted ${target || "a user"}'s join request`;
+                                else if (log.action === "join_reject") description = `Declined ${target || "a user"}'s join request`;
+                                else if (log.action === "shout_update") description = details.cleared ? "Cleared the group shout" : "Updated the group shout";
+                                else if (log.action === "group_update") description = `Updated the group (${Array.isArray(details.fields) && details.fields.length ? details.fields.join(", ") : "settings"})`;
+                                else if (log.action === "wall_post_delete") description = `Deleted a wall post by ${target || "a member"}`;
+                                else if (log.action === "wall_reply_delete") description = `Deleted a wall reply by ${target || "a member"}`;
                                 else description = log.action;
 
                                 return (
@@ -3021,7 +3012,17 @@ const ConfigureGroupPage = () => {
                                       <p className="text-xs text-gray-700 dark:text-gray-300">{dateStr}</p>
                                       <p className="text-xs text-gray-400 dark:text-gray-500">{timeStr}</p>
                                     </div>
-                                    <span className="text-sm text-gray-900 dark:text-gray-100 truncate">{actor}</span>
+                                    {log.actor_id && log.actor_username ? (
+                                      <Link
+                                        href={`/profile/${encodeURIComponent(log.actor_username)}`}
+                                        className="flex items-center gap-2 min-w-0 hover:underline"
+                                      >
+                                        <UserAvatar userId={log.actor_id} username={actor} size={28} headshot />
+                                        <span className="text-sm text-gray-900 dark:text-gray-100 truncate">{actor}</span>
+                                      </Link>
+                                    ) : (
+                                      <span className="text-sm text-gray-900 dark:text-gray-100 truncate">{actor}</span>
+                                    )}
                                     <span className="text-sm text-gray-600 dark:text-gray-400 truncate">{description}</span>
                                   </div>
                                 );
