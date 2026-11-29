@@ -51,8 +51,9 @@ const ContinuePage = () => {
 
       {/* Main Content */}
       <main className="px-4 py-8 flex-1">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-8">
-          Continue
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-8 flex items-center gap-3">
+          <span aria-hidden="true">🎮</span>
+          Recently Played
         </h1>
 
         {loading ? (
