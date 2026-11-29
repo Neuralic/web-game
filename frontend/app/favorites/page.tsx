@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from "react";
-import { Heart } from "lucide-react";
+import { Star } from "lucide-react";
 import Footer from "../components/Footer";
 import GameGridCard from "../components/GameGridCard";
 import Header from "../components/Header";
@@ -47,7 +47,7 @@ const FavoritesPage = () => {
 
       <main className="px-4 py-8 flex-1">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-8 flex items-center gap-3">
-          <Heart className="w-7 h-7 text-red-500 fill-red-500" />
+          <Star className="w-7 h-7 text-yellow-500 fill-yellow-500" />
           Favorite Games
         </h1>
 
@@ -58,7 +58,7 @@ const FavoritesPage = () => {
         ) : games.length === 0 ? (
           <div className="text-center py-20">
             <div className="w-20 h-20 mx-auto mb-6 bg-gray-100 dark:bg-[#1a1a1a] rounded-full flex items-center justify-center">
-              <Heart className="w-10 h-10 text-gray-400 dark:text-gray-500" />
+              <Star className="w-10 h-10 text-gray-400 dark:text-gray-500" />
             </div>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-3">
               No Favorites Yet
