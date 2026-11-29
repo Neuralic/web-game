@@ -62,11 +62,38 @@ const list = (values: unknown, labels: Record<string, string> = {}): string =>
 
 const quoted = (value: unknown, fallback: string): string => (value ? `"${value}"` : fallback);
 
-/** The sentence for one entry. Unknown actions (a newer backend) fall back to the action's name in words. */
+/** The details as plain values only: anything odd (null, a string, nested objects) is dropped, so a sentence can never break on it. */
+function cleanDetails(raw: unknown): Record<string, any> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, any> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") out[key] = value;
+    else if (Array.isArray(value)) out[key] = value.filter((v) => typeof v === "string" || typeof v === "number");
+  }
+  return out;
+}
+
+const actionInWords = (action: unknown): string =>
+  typeof action === "string" && action.trim() ? action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "Unrecognised entry";
+
+/**
+ * The sentence for one entry. It never throws: an entry that cannot be read becomes a plain line (the action in words), so one bad
+ * entry cannot break the page. Unknown actions (a newer backend) read the same way.
+ */
 export function describeAuditEntry(log: AuditLogEntry): string {
-  const d = log.details ?? {};
-  // the person the action was about: the stored username; the raw id only for entries nothing could resolve
-  const target = d.targetUsername || d.bannedUserId || d.unbannedUserId || d.kickedUserId || d.recipientUserId || null;
+  try {
+    return buildSentence(log);
+  } catch {
+    return actionInWords(log?.action);
+  }
+}
+
+function buildSentence(log: AuditLogEntry): string {
+  const d = cleanDetails(log.details);
+  // The person the action was about: the stored username. The backend marks a user that no longer exists (targetDeleted);
+  // an id is never shown as a name.
+  const hasUserId = !!(d.bannedUserId || d.unbannedUserId || d.kickedUserId || d.recipientUserId || d.targetUserId);
+  const target = d.targetUsername || (d.targetDeleted ? "a deleted user" : hasUserId ? "a user" : null);
   switch (log.action) {
     case "ban": return `Banned ${target || "a user"}${d.reason ? ` (${d.reason})` : ""}`;
     case "unban": return `Unbanned ${target || "a user"}`;
@@ -108,6 +135,6 @@ export function describeAuditEntry(log: AuditLogEntry): string {
     case "store_purchase": return `Bought ${quoted(d.itemName, "a store item")}${d.price !== undefined ? ` for ◈ ${d.price}` : ""}`;
     case "wall_post_delete": return `Deleted a wall post by ${target || "a member"}`;
     case "wall_reply_delete": return `Deleted a wall reply by ${target || "a member"}`;
-    default: return log.action.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+    default: return actionInWords(log.action);
   }
 }
