@@ -1003,7 +1003,7 @@ const GroupDetailPage = () => {
             </h2>
             <Link
               href="/groups?discover=true"
-              className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-full transition-colors"
             >
               See All
             </Link>
